@@ -1,0 +1,18 @@
+services:
+  exporter:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - '9464:9464'
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - '9090:9090'
+    depends_on:
+      - exporter
