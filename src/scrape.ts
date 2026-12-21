@@ -1,4 +1,5 @@
-import { RestClient } from '@siebly/hyperliquid-api';
+import type { RestClient } from '@siebly/hyperliquid-api';
+import { getHyperliquidClient } from './clients.js';
 import { fetchTicker } from './exchanges.js';
 import { ALL_EXCHANGES, type ExchangeId } from './types.js';
 import type { ExporterConfig } from './config.js';
@@ -112,7 +113,7 @@ export async function scrapeAll(config: ExporterConfig, metrics: Metrics): Promi
     timestamp: new Date().toISOString(), durationMs: 0, prices: {}, spreadsBps: {},
     exchanges: {} as Snapshot['exchanges'], hyperliquid: [], account: null, errors: [],
   };
-  const client = new RestClient({ testnet: config.testnet });
+  const client = getHyperliquidClient(config.testnet);
 
   metrics.price.reset();
   metrics.spread.reset();

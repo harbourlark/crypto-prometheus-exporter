@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ExporterConfig } from './config.js';
+import { EXCHANGE_DESCRIPTORS } from './exchanges.js';
 import { createMetrics, type Metrics } from './metrics.js';
 import { scrapeAll, type Snapshot } from './scrape.js';
 import { MidPriceStream } from './ws.js';
@@ -13,6 +14,12 @@ export interface Exporter {
   latest(): Snapshot | null;
   stop(): Promise<void>;
 }
+
+const CORS_HEADERS: Record<string, string> = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+  'access-control-allow-headers': 'content-type',
+};
 
 export async function startExporter(config: ExporterConfig, options: { defaultMetrics?: boolean } = {}): Promise<Exporter> {
   const metrics = createMetrics(options.defaultMetrics ?? true);
@@ -35,14 +42,25 @@ export async function startExporter(config: ExporterConfig, options: { defaultMe
   const server: Server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     const json = (status: number, body: unknown) => {
-      res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(body, null, 2));
+      res.writeHead(status, { 'content-type': 'application/json', ...CORS_HEADERS });
+      res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body, null, 2));
     };
-    if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, CORS_HEADERS);
+      res.end();
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return json(405, { error: 'Method not allowed' });
+    }
 
     if (path === '/metrics') {
       metrics.registry.metrics().then(
-        (body) => { res.writeHead(200, { 'content-type': metrics.registry.contentType }); res.end(body); },
+        (body) => {
+          res.writeHead(200, { 'content-type': metrics.registry.contentType });
+          res.end(req.method === 'HEAD' ? undefined : body);
+        },
         (err: unknown) => json(500, { error: String(err) }),
       );
       return;
@@ -58,8 +76,11 @@ export async function startExporter(config: ExporterConfig, options: { defaultMe
         wsUpdates: stream?.updates ?? 0,
       });
     }
+    if (path === '/api/exchanges') {
+      return json(200, { count: EXCHANGE_DESCRIPTORS.length, exchanges: EXCHANGE_DESCRIPTORS });
+    }
     if (path === '/api/snapshot') return json(latest ? 200 : 503, latest ?? { error: 'No scrape yet' });
-    json(404, { error: 'Not found', routes: ['/metrics', '/health', '/api/snapshot'] });
+    json(404, { error: 'Not found', routes: ['/metrics', '/health', '/api/exchanges', '/api/snapshot'] });
   });
 
   await new Promise<void>((resolve) => server.listen(config.port, config.host, resolve));

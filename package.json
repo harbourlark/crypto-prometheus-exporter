@@ -1,16 +1,26 @@
 {
   "name": "crypto-prometheus-exporter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Strictly typed Prometheus exporter and Grafana dashboard for crypto market data across 10 exchanges, with Hyperliquid funding, open interest, L2 depth and live WebSocket metrics.",
+  "author": "harbourlark",
   "type": "module",
   "license": "MIT",
   "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "crypto-prometheus-exporter": "./dist/index.js"
   },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm run build",
     "start": "node dist/index.js",
     "smoke": "npm run build && node dist/smoke.js"
   },
@@ -19,16 +29,29 @@
     "prometheus-exporter",
     "grafana",
     "hyperliquid",
+    "hyperliquid-api",
+    "hyperliquid-sdk",
+    "hyperliquid-typescript-sdk",
+    "hyperliquid-javascript-sdk",
+    "crypto-exchange-api",
+    "binance-api",
+    "binance-typescript-sdk",
     "crypto",
     "monitoring",
+    "observability",
     "market-data",
     "typescript",
     "nodejs",
     "binance",
     "bybit",
     "okx",
+    "bitget",
+    "kucoin",
+    "gateio",
     "coinbase",
-    "kraken"
+    "kraken",
+    "htx",
+    "siebly"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -51,7 +74,16 @@
     "typescript": "^5.8.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/smoke.js",
+    "!dist/smoke.d.ts",
+    "grafana/dashboard.json",
+    "prometheus.yml",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md"
   ],
   "repository": {
     "type": "git",
