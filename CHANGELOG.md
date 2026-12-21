@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - 2026-12-21
+
+- Added pure zero-network analytics module (`src/analytics.ts`, subpath export `crypto-prometheus-exporter/analytics`): `median`, `computeBookImbalance`, `summariseCrossExchangeSpread`, `rankHyperliquidFundingExtremes`, and `buildSnapshotSummary`.
+- Added 3 new Prometheus gauges in `src/metrics.ts` and `src/scrape.ts`: `crypto_exchange_median_price_usd`, `hyperliquid_orderbook_imbalance_ratio`, and `crypto_exporter_exchanges_up_total`.
+- Added `GET /api/summary` endpoint in `src/server.ts` returning venue availability, ranked cross-exchange spreads, and Hyperliquid funding extremes.
+- Added drop-in Prometheus alerting rules (`prometheus-alerts.yml`, packaged in npm `files`).
+- Added zero-network `node:test` unit test suite (`test/analytics.test.mjs`, `test/metrics-and-cli.test.mjs`) wired into `npm test`, `prepublishOnly`, and GitHub Actions CI (Node 20/22).
+
 ## 0.1.1 - 2026-12-21
 
 - Added lazy per-exchange Siebly SDK REST client cache (`src/clients.ts`) replacing per-scrape client instantiation across all 10 exchanges and Hyperliquid.

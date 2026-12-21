@@ -4,7 +4,7 @@
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-A strictly typed Prometheus exporter and Grafana dashboard for real-time crypto market data across **10 exchanges**, powered by the [Siebly](https://siebly.io) TypeScript SDKs ([siebly.com](https://siebly.com) | [docs.siebly.com](https://docs.siebly.com)), with dedicated [Hyperliquid](https://docs.siebly.com/hyperliquid/) perp metrics (funding rate, annualised funding APR, open interest, mark price, L2 order book depth, optional read-only address tracking, and live `allMids` WebSocket gauges).
+A strictly typed Prometheus exporter, alerting rule pack, and Grafana dashboard for real-time crypto market data across **10 exchanges**, powered by the [Siebly](https://siebly.io) TypeScript SDKs ([siebly.com](https://siebly.com) | [docs.siebly.com](https://docs.siebly.com)), with dedicated [Hyperliquid](https://docs.siebly.com/hyperliquid/) perp metrics (funding rate, annualised funding APR, open interest, mark price, L2 order book depth and imbalance, optional read-only address tracking, and live `allMids` WebSocket gauges).
 
 Zero API keys or private keys are required. All market data is public, and Hyperliquid account tracking is strictly read-only by public EVM address.
 
@@ -26,9 +26,10 @@ Zero API keys or private keys are required. All market data is public, and Hyper
                   │  - GET /health                │
                   │  - GET /api/exchanges         │
                   │  - GET /api/snapshot          │
+                  │  - GET /api/summary           │
                   └───────────────┬───────────────┘
                                   │
-                  Prometheus scrape -> Grafana dashboard
+           Prometheus scrape + alerting rules -> Grafana dashboard
 ```
 
 ## Quick start
@@ -53,10 +54,21 @@ With Prometheus (Docker Compose):
 ```bash
 docker compose up --build
 # exporter: http://localhost:9464/metrics
-# Prometheus: http://localhost:9090
+# prometheus: http://localhost:9090
 ```
 
-Import `grafana/dashboard.json` into Grafana and select your Prometheus data source.
+## Prometheus alerting rules
+
+A drop-in rule pack is included in [`prometheus-alerts.yml`](./prometheus-alerts.yml) covering:
+
+- `CryptoExchangeScrapeDown`: fires when any exchange has `crypto_exchange_scrape_up == 0` for 2 minutes
+- `CryptoExporterDegradedVenues`: fires when `crypto_exporter_exchanges_up_total < 8`
+- `CryptoCrossExchangeSpreadWide`: fires when cross-exchange spread exceeds 50 bps
+- `HyperliquidFundingAprExtreme`: fires when `abs(hyperliquid_funding_apr_percent) > 100`
+- `HyperliquidOrderbookSpreadWide`: fires when Hyperliquid L2 top-of-book spread exceeds 15 bps
+- `CryptoExporterStaleScrape`: fires when no scrape completes for over 120 seconds
+
+Reference it from `prometheus.yml` under `rule_files:` to enable alerting immediately.
 
 ## CLI options and environment variables
 
@@ -80,15 +92,18 @@ Import `grafana/dashboard.json` into Grafana and select your Prometheus data sou
 | `/metrics` | `GET`, `HEAD` | Prometheus exposition format from a dedicated `prom-client` registry |
 | `/health` | `GET`, `HEAD` | JSON health: last scrape time, exchanges up/total, WebSocket state |
 | `/api/exchanges` | `GET`, `HEAD` | JSON list of all 10 supported exchanges and their Siebly SDKs |
-| `/api/snapshot` | `GET`, `HEAD` | JSON snapshot of latest prices, spreads, Hyperliquid perps, and watched account |
+| `/api/snapshot` | `GET`, `HEAD` | JSON snapshot of latest prices, median prices, spreads, Hyperliquid perps, and watched account |
+| `/api/summary` | `GET`, `HEAD` | JSON analytics summary: venue availability %, ranked cross-exchange spreads, and Hyperliquid funding extremes |
 
 ## Exported metrics
 
 | Metric | Labels | Description |
 | --- | --- | --- |
 | `crypto_exchange_price_usd` | `exchange`, `symbol`, `market_type` | Mid price per exchange (perp on Hyperliquid, spot elsewhere) |
+| `crypto_exchange_median_price_usd` | `symbol` | Cross-exchange median price in USD across healthy venues |
 | `crypto_exchange_spread_bps` | `symbol` | Max minus min price across reporting exchanges, in bps |
 | `crypto_exchange_scrape_up` | `exchange` | `1` if every symbol scraped cleanly, else `0` |
+| `crypto_exporter_exchanges_up_total` | | Count of exchanges whose last scrape succeeded (`0` to `10`) |
 | `crypto_exchange_scrape_duration_ms` | `exchange` | Last scrape latency per exchange |
 | `hyperliquid_funding_rate_hourly` | `coin` | Hourly funding rate |
 | `hyperliquid_funding_apr_percent` | `coin` | Funding annualised (`rate * 24 * 365 * 100`) |
@@ -96,17 +111,24 @@ Import `grafana/dashboard.json` into Grafana and select your Prometheus data sou
 | `hyperliquid_mark_price_usd` | `coin` | Perp mark price |
 | `hyperliquid_orderbook_spread_bps` | `coin` | L2 best bid/ask spread in bps |
 | `hyperliquid_orderbook_bid_depth_usd`, `hyperliquid_orderbook_ask_depth_usd` | `coin`, `levels` | USD depth over the top 5 levels |
+| `hyperliquid_orderbook_imbalance_ratio` | `coin`, `levels` | Top-5 L2 bid/ask imbalance in `[-1, 1]` |
 | `hyperliquid_account_value_usd` | `address` | Account value of `HYPERLIQUID_WATCH_ADDRESS` |
 | `hyperliquid_position_notional_usd` | `address`, `coin` | Position notional of the watched address |
 | `hyperliquid_ws_mid_price_usd` | `coin` | Mid price from the live `allMids` WebSocket stream |
 | `hyperliquid_ws_updates_total` | | Count of `allMids` WebSocket updates received |
+| `crypto_exporter_last_scrape_timestamp_seconds` | | Unix timestamp of the last completed scrape |
 
 Default Node.js process metrics are also exported with the `crypto_exporter_` prefix.
 
-## Programmatic usage
+## Programmatic usage and zero-network analytics subpath
 
 ```typescript
 import { loadConfig, startExporter } from 'crypto-prometheus-exporter';
+import {
+  buildSnapshotSummary,
+  computeBookImbalance,
+  summariseCrossExchangeSpread,
+} from 'crypto-prometheus-exporter/analytics';
 
 const config = {
   ...loadConfig(),
@@ -116,14 +138,18 @@ const config = {
 
 const exporter = await startExporter(config);
 const snapshot = await exporter.scrape();
-console.log('Cross-exchange spreads (bps):', snapshot?.spreadsBps);
+if (snapshot) {
+  const summary = buildSnapshotSummary(snapshot);
+  console.log('Availability:', summary.health.availabilityPct + '%');
+  console.log('Widest spread:', summary.symbols[0]);
+}
 await exporter.stop();
 ```
 
 ## Supported exchanges (all 10 active Siebly SDKs)
 
 | Exchange | Siebly SDK | Market format | GitHub | Docs |
-| --- | --- | --- | --- |
+| --- | --- | --- | --- | --- |
 | Hyperliquid | `@siebly/hyperliquid-api` | `BTC-PERP` | [sieblyio/hyperliquid-api](https://github.com/sieblyio/hyperliquid-api) | [docs.siebly.com/hyperliquid/](https://docs.siebly.com/hyperliquid/) |
 | Binance | `binance` | `BTCUSDT` | [tiagosiebler/binance](https://github.com/tiagosiebler/binance) | [docs.siebly.com/binance/](https://docs.siebly.com/binance/) |
 | Bybit | `bybit-api` | `BTCUSDT` | [tiagosiebler/bybit-api](https://github.com/tiagosiebler/bybit-api) | [docs.siebly.com/bybit/](https://docs.siebly.com/bybit/) |
@@ -143,17 +169,19 @@ This exporter uses public market data endpoints and read-only Hyperliquid addres
 
 ## Verification
 
-Run the zero-key live mainnet smoke check (verifies client caching, input validation, CLI flags, HTTP endpoints, all 10 exchanges, Hyperliquid perps + HLP vault, and live `allMids` WebSocket):
+Run the zero-network unit test suite and the zero-key live mainnet smoke check:
 
 ```bash
 npm run typecheck
+npm run build
+npm test
 npm run smoke
 ```
 
 ## Troubleshooting
 
 - **One exchange shows `crypto_exchange_scrape_up == 0`**: Check `GET /api/snapshot` for the per-exchange `error` string; some symbols are not listed on every exchange, or an exchange may enforce regional IP restrictions.
-- **`GET /api/snapshot` returns 503 right after boot**: The first scrape is still in flight; wait a few seconds or poll `GET /health` until `status` is `"ok"`.
+- **`GET /api/snapshot` or `GET /api/summary` returns 503 right after boot**: The first scrape is still in flight; wait a few seconds or poll `GET /health` until `status` is `"ok"`.
 - **High scrape latency**: Increase `--timeout` or `--interval` when tracking many symbols across all 10 exchanges.
 
 ## Related Siebly open-source tools

@@ -1,0 +1,57 @@
+groups:
+  - name: crypto_prometheus_exporter
+    interval: 30s
+    rules:
+      - alert: CryptoExchangeScrapeDown
+        expr: crypto_exchange_scrape_up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Exchange scrape failing on {{ $labels.exchange }}"
+          description: "crypto-prometheus-exporter has been unable to scrape {{ $labels.exchange }} for 2 minutes."
+
+      - alert: CryptoExporterDegradedVenues
+        expr: crypto_exporter_exchanges_up_total < 8
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Only {{ $value }} of 10 crypto exchanges are scraping cleanly"
+          description: "Check GET /api/snapshot for per-exchange error messages or network/regional restrictions."
+
+      - alert: CryptoCrossExchangeSpreadWide
+        expr: crypto_exchange_spread_bps > 50
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Wide cross-exchange spread on {{ $labels.symbol }} ({{ $value }} bps)"
+          description: "Max minus min mid price across exchanges exceeded 50 bps for 1 minute."
+
+      - alert: HyperliquidFundingAprExtreme
+        expr: abs(hyperliquid_funding_apr_percent) > 100
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "Extreme Hyperliquid funding APR on {{ $labels.coin }} ({{ $value }}%)"
+          description: "Annualised perpetual funding rate on {{ $labels.coin }} has exceeded 100% APR for 5 minutes."
+
+      - alert: HyperliquidOrderbookSpreadWide
+        expr: hyperliquid_orderbook_spread_bps > 15
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Wide Hyperliquid L2 spread on {{ $labels.coin }} ({{ $value }} bps)"
+          description: "Top-of-book bid/ask spread on Hyperliquid {{ $labels.coin }} exceeded 15 bps."
+
+      - alert: CryptoExporterStaleScrape
+        expr: (time() - crypto_exporter_last_scrape_timestamp_seconds) > 120
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "crypto-prometheus-exporter scrape is stale"
+          description: "No successful scrape has completed in over 120 seconds."

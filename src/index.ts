@@ -11,6 +11,18 @@ export { startExporter, type Exporter } from './server.js';
 export { scrapeAll, type Snapshot, type PerpSnapshot } from './scrape.js';
 export { MidPriceStream } from './ws.js';
 export {
+  median,
+  computeBookImbalance,
+  summariseCrossExchangeSpread,
+  rankHyperliquidFundingExtremes,
+  buildSnapshotSummary,
+  type OrderBookBias,
+  type BookImbalance,
+  type CrossExchangeSpreadSummary,
+  type FundingExtremesSummary,
+  type SnapshotSummary,
+} from './analytics.js';
+export {
   EXCHANGE_DESCRIPTORS,
   isExchangeId,
   normalizeBase,
@@ -65,7 +77,7 @@ Options:
 function readVersion(): string {
   const pkgPath = new URL('../package.json', import.meta.url);
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: string };
-  return pkg.version ?? '0.1.1';
+  return pkg.version ?? '0.2.0';
 }
 
 export interface ParsedCli {

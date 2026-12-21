@@ -1,4 +1,5 @@
 import type { RestClient } from '@siebly/hyperliquid-api';
+import { computeBookImbalance, summariseCrossExchangeSpread } from './analytics.js';
 import { getHyperliquidClient } from './clients.js';
 import { fetchTicker } from './exchanges.js';
 import { ALL_EXCHANGES, type ExchangeId } from './types.js';
@@ -16,12 +17,14 @@ export interface PerpSnapshot {
   bookSpreadBps: number | null;
   bidDepthUsd: number | null;
   askDepthUsd: number | null;
+  bookImbalance: number | null;
 }
 
 export interface Snapshot {
   timestamp: string;
   durationMs: number;
   prices: Record<string, Partial<Record<ExchangeId, number>>>;
+  medianPrices: Record<string, number>;
   spreadsBps: Record<string, number>;
   exchanges: Record<ExchangeId, { up: boolean; durationMs: number; error?: string }>;
   hyperliquid: PerpSnapshot[];
@@ -72,7 +75,17 @@ async function scrapeHyperliquid(client: RestClient, config: ExporterConfig, met
     metrics.fundingApr.set({ coin }, fundingAprPercent);
     metrics.openInterest.set({ coin }, openInterestUsd);
 
-    const row: PerpSnapshot = { coin, markPrice, fundingRateHourly, fundingAprPercent, openInterestUsd, bookSpreadBps: null, bidDepthUsd: null, askDepthUsd: null };
+    const row: PerpSnapshot = {
+      coin,
+      markPrice,
+      fundingRateHourly,
+      fundingAprPercent,
+      openInterestUsd,
+      bookSpreadBps: null,
+      bidDepthUsd: null,
+      askDepthUsd: null,
+      bookImbalance: null,
+    };
     const book = books[config.symbols.indexOf(coin)];
     if (book?.status === 'fulfilled' && book.value?.levels) {
       const [bids, asks] = book.value.levels;
@@ -85,8 +98,11 @@ async function scrapeHyperliquid(client: RestClient, config: ExporterConfig, met
       }
       row.bidDepthUsd = depth(bids);
       row.askDepthUsd = depth(asks);
+      const { imbalance } = computeBookImbalance(row.bidDepthUsd, row.askDepthUsd);
+      row.bookImbalance = imbalance;
       metrics.bidDepth.set({ coin, levels: String(BOOK_LEVELS) }, row.bidDepthUsd);
       metrics.askDepth.set({ coin, levels: String(BOOK_LEVELS) }, row.askDepthUsd);
+      metrics.bookImbalance.set({ coin, levels: String(BOOK_LEVELS) }, imbalance);
     } else if (book?.status === 'rejected') {
       snap.errors.push('hyperliquid l2 ' + coin + ': ' + message(book.reason));
     }
@@ -110,12 +126,20 @@ async function scrapeAccount(client: RestClient, address: string, metrics: Metri
 export async function scrapeAll(config: ExporterConfig, metrics: Metrics): Promise<Snapshot> {
   const started = performance.now();
   const snap: Snapshot = {
-    timestamp: new Date().toISOString(), durationMs: 0, prices: {}, spreadsBps: {},
-    exchanges: {} as Snapshot['exchanges'], hyperliquid: [], account: null, errors: [],
+    timestamp: new Date().toISOString(),
+    durationMs: 0,
+    prices: {},
+    medianPrices: {},
+    spreadsBps: {},
+    exchanges: {} as Snapshot['exchanges'],
+    hyperliquid: [],
+    account: null,
+    errors: [],
   };
   const client = getHyperliquidClient(config.testnet);
 
   metrics.price.reset();
+  metrics.medianPrice.reset();
   metrics.spread.reset();
   metrics.positionNotional.reset();
 
@@ -127,13 +151,19 @@ export async function scrapeAll(config: ExporterConfig, metrics: Metrics): Promi
   }
   await Promise.all(tasks);
 
+  let upCount = 0;
+  for (const state of Object.values(snap.exchanges)) {
+    if (state.up) upCount += 1;
+  }
+  metrics.exchangesUpTotal.set(upCount);
+
   for (const [symbol, byExchange] of Object.entries(snap.prices)) {
-    const values = Object.values(byExchange);
-    if (values.length < 2) continue;
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    snap.spreadsBps[symbol] = round(((max - min) / min) * 10_000);
-    metrics.spread.set({ symbol }, snap.spreadsBps[symbol]);
+    const summary = summariseCrossExchangeSpread(symbol, byExchange);
+    if (!summary) continue;
+    snap.medianPrices[symbol] = summary.medianPrice;
+    snap.spreadsBps[symbol] = summary.spreadBps;
+    metrics.medianPrice.set({ symbol }, summary.medianPrice);
+    metrics.spread.set({ symbol }, summary.spreadBps);
   }
 
   snap.durationMs = Math.round(performance.now() - started);

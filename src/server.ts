@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { buildSnapshotSummary } from './analytics.js';
 import type { ExporterConfig } from './config.js';
 import { EXCHANGE_DESCRIPTORS } from './exchanges.js';
 import { createMetrics, type Metrics } from './metrics.js';
@@ -80,7 +81,10 @@ export async function startExporter(config: ExporterConfig, options: { defaultMe
       return json(200, { count: EXCHANGE_DESCRIPTORS.length, exchanges: EXCHANGE_DESCRIPTORS });
     }
     if (path === '/api/snapshot') return json(latest ? 200 : 503, latest ?? { error: 'No scrape yet' });
-    json(404, { error: 'Not found', routes: ['/metrics', '/health', '/api/exchanges', '/api/snapshot'] });
+    if (path === '/api/summary') {
+      return json(latest ? 200 : 503, latest ? buildSnapshotSummary(latest) : { error: 'No scrape yet' });
+    }
+    json(404, { error: 'Not found', routes: ['/metrics', '/health', '/api/exchanges', '/api/snapshot', '/api/summary'] });
   });
 
   await new Promise<void>((resolve) => server.listen(config.port, config.host, resolve));

@@ -1,7 +1,7 @@
 {
   "name": "crypto-prometheus-exporter",
-  "version": "0.1.1",
-  "description": "Strictly typed Prometheus exporter and Grafana dashboard for crypto market data across 10 exchanges, with Hyperliquid funding, open interest, L2 depth and live WebSocket metrics.",
+  "version": "0.2.0",
+  "description": "Strictly typed Prometheus exporter, alerting rules, and Grafana dashboard for crypto market data across 10 exchanges, with Hyperliquid funding, open interest, L2 depth imbalance, and live WebSocket metrics.",
   "author": "harbourlark",
   "type": "module",
   "license": "MIT",
@@ -12,6 +12,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./analytics": {
+      "types": "./dist/analytics.d.ts",
+      "import": "./dist/analytics.js"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
@@ -20,7 +24,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "prepublishOnly": "npm run typecheck && npm run build",
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test",
     "start": "node dist/index.js",
     "smoke": "npm run build && node dist/smoke.js"
   },
@@ -79,6 +84,7 @@
     "!dist/smoke.d.ts",
     "grafana/dashboard.json",
     "prometheus.yml",
+    "prometheus-alerts.yml",
     "README.md",
     "LICENSE",
     "SECURITY.md",
