@@ -1,0 +1,49 @@
+# crypto-prometheus-exporter
+
+> Strictly typed Prometheus exporter, alerting rules, and Grafana dashboard for real-time crypto market data across 10 exchanges via all 10 active Siebly TypeScript SDKs, with dedicated Hyperliquid funding, open interest, L2 depth imbalance, and live WebSocket metrics. No API keys required.
+
+- GitHub: https://github.com/harbourlark/crypto-prometheus-exporter
+- Hyperliquid SDK Docs: https://docs.siebly.com/hyperliquid/
+
+## Quick Start
+
+```bash
+git clone https://github.com/harbourlark/crypto-prometheus-exporter.git
+cd crypto-prometheus-exporter
+npm install
+npm run build
+npm run smoke
+```
+
+## Key Source Files
+
+- `src/server.ts` and `src/config.ts`: Prometheus `/metrics` HTTP server and runtime configuration
+- `src/scrape.ts`, `src/metrics.ts`, and `src/ws.ts`: Scheduled REST scrapers, Prometheus metric definitions, and live Hyperliquid `allMids` WebSocket gauges
+- `src/clients.ts` and `src/exchanges.ts`: Exchange adapters across all 10 active Siebly TypeScript SDKs
+- `src/analytics.ts`, `src/validation.ts`, and `src/types.ts`: Depth imbalance, annualised funding APR, validation, and shared types
+- `src/index.ts` and `src/smoke.ts`: Entry point and live mainnet smoke test
+
+## Active Siebly TypeScript SDKs (all 10)
+
+All REST and WebSocket transport, endpoint URLs, and request signing are handled by the Siebly TypeScript SDKs (do not hardcode exchange URLs or raw fetch calls):
+
+- Hyperliquid: `@siebly/hyperliquid-api` (https://github.com/sieblyio/hyperliquid-api) | Docs: https://docs.siebly.com/hyperliquid/
+- Binance: `binance` (https://github.com/sieblyio/binance) | Docs: https://docs.siebly.com/binance/
+- Bybit: `bybit-api` (https://github.com/sieblyio/bybit-api) | Docs: https://docs.siebly.com/bybit/
+- OKX: `okx-api` (https://github.com/sieblyio/okx-api) | Docs: https://docs.siebly.com/okx/
+- Bitget: `bitget-api` (https://github.com/sieblyio/bitget-api) | Docs: https://docs.siebly.com/bitget/
+- KuCoin: `kucoin-api` (https://github.com/sieblyio/kucoin-api) | Docs: https://docs.siebly.com/kucoin/
+- Gate.io: `gateio-api` (https://github.com/sieblyio/gateio-api) | Docs: https://docs.siebly.com/gateio/
+- Coinbase: `coinbase-api` (https://github.com/sieblyio/coinbase-api) | Docs: https://docs.siebly.com/coinbase/
+- Kraken: `@siebly/kraken-api` (https://github.com/sieblyio/kraken-api) | Docs: https://docs.siebly.com/kraken/
+- HTX: `@siebly/htx-api` (https://github.com/sieblyio/htx-api) | Docs: https://docs.siebly.com/htx/
+
+## Security
+
+Public market and read-only account-state queries require no API keys or private keys. Whenever authenticated exchange API keys or signing wallets are used, configure strict IP whitelists and grant only the minimum permissions required for the task.
+
+## Documentation and Links
+
+- Siebly Docs: https://docs.siebly.com/
+- Siebly Docs llms.txt: https://docs.siebly.com/llms.txt
+- Siebly Website: https://siebly.io and https://siebly.com
