@@ -1,5 +1,6 @@
 # crypto-prometheus-exporter
 
+[![npm version](https://img.shields.io/npm/v/crypto-prometheus-exporter.svg)](https://www.npmjs.com/package/crypto-prometheus-exporter)
 [![CI](https://github.com/harbourlark/crypto-prometheus-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/harbourlark/crypto-prometheus-exporter/actions/workflows/ci.yml)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
